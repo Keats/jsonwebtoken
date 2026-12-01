@@ -88,7 +88,7 @@ header.kid = Some("blabla".to_owned());
 
 let mut extras = Extras::default();
 extras.insert("custom".to_string(), "header".to_string());
-header.extras = Some(extras);
+header.extras = extras;
 
 let token = encode(&header, &my_claims, &EncodingKey::from_secret("secret".as_ref())?)?;
 ```
