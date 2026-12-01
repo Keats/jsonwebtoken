@@ -135,7 +135,7 @@ when the Jws is nested in another struct.
 If you have a JWK object, you can generate a thumbprint like
 
 ```rust
-let tp = my_jwk.thumbprint(&jsonwebtoken::DIGEST_SHA256)?;
+let tp = my_jwk.thumbprint(jsonwebtoken::jwk::ThumbprintHash::SHA256)?;
 ```
 
 ### Decoding
