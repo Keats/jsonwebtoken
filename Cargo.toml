@@ -33,12 +33,12 @@ der = { version = "0.8.3", features = ["oid"] }
 aws-lc-rs = { version = "1.15.0", optional = true }
 
 # "rust_crypto" feature
-ed25519-dalek = { version = "3", optional = true, features = ["pkcs8"] }
-hmac = { version = "0.13", optional = true }
+ed25519-dalek = { version = "3", optional = true, features = ["pkcs8", "zeroize"] }
+hmac = { version = "0.13", optional = true, features = ["zeroize"] }
 p256 = { version = "0.14", optional = true, features = ["ecdsa"] }
 p384 = { version = "0.14", optional = true, features = ["ecdsa"] }
 rsa = { version = "0.10", optional = true, features = ["getrandom", "pkcs1v15"] }
-sha2 = { version = "0.11", optional = true, features = ["oid"] }
+sha2 = { version = "0.11", optional = true, features = ["oid", "zeroize"] }
 zeroize = { version = "1.8.2", features = ["derive"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
