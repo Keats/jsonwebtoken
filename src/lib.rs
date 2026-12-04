@@ -27,7 +27,6 @@ pub mod errors;
 mod header;
 pub mod jwk;
 pub mod jws;
-#[cfg(feature = "use_pem")]
-mod pem;
+mod parsing;
 mod serialization;
 mod validation;

@@ -24,7 +24,7 @@ macro_rules! define_ecdsa_signer {
 
                 Ok(Self(
                     EcdsaKeyPair::from_pkcs8($signing_alg, encoding_key.as_bytes())
-                        .map_err(|_| ErrorKind::InvalidEcdsaKey)?,
+                        .map_err(|_| ErrorKind::InvalidKeyFormat)?,
                 ))
             }
         }
