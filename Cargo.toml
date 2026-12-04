@@ -5,7 +5,6 @@ authors = ["Vincent Prouillet <hello@vincentprouillet.com>"]
 license = "MIT"
 readme = "README.md"
 description = "Create and decode JWTs in a strongly typed way."
-homepage = "https://github.com/Keats/jsonwebtoken"
 repository = "https://github.com/Keats/jsonwebtoken"
 keywords = ["jwt", "api", "token", "jwk"]
 edition = "2024"
@@ -24,6 +23,7 @@ features = ["rust_crypto"]
 
 [dependencies]
 base64 = "0.23"
+base64ct = { version = "1.8", features = ["std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0"
 signature = { version = "3", features = ["alloc", "rand_core"] }

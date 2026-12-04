@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use `base64ct` for constant time secret decoding
+
 ## 12.0.0 (2026-11-13)
 
 - Avoid duplicate token splitting and header parsing when decoding JWTs
