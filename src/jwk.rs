@@ -4,6 +4,7 @@
 //! tweaked to remove the private bits as it's not the goal for this crate currently.
 
 use std::collections::BTreeMap;
+use std::fmt::{Debug, Formatter};
 use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -407,7 +408,7 @@ pub enum OctetKeyType {
 }
 
 /// Parameters for an Octet Key
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Default, Hash)]
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize, Default, Hash)]
 pub struct OctetKeyParameters {
     /// Key type value for an Octet Key
     #[serde(rename = "kty")]
@@ -415,6 +416,15 @@ pub struct OctetKeyParameters {
     /// The octet key value
     #[serde(rename = "k")]
     pub value: String,
+}
+
+impl Debug for OctetKeyParameters {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OctetKeyParameters")
+            .field("key_type", &self.key_type)
+            .field("value", &"[redacted]")
+            .finish()
+    }
 }
 
 /// Key type value for an Octet Key Pair.
