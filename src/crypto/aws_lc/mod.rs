@@ -19,8 +19,8 @@ mod hmac;
 mod rsa;
 
 fn rsa_components_from_private_key(key_content: &[u8]) -> errors::Result<(Vec<u8>, Vec<u8>)> {
-    let key_pair = aws_sig::RsaKeyPair::from_der(key_content)
-        .map_err(|e| ErrorKind::InvalidRsaKey(e.to_string()))?;
+    let key_pair =
+        aws_sig::RsaKeyPair::from_pkcs8(key_content).map_err(|_| ErrorKind::InvalidKeyFormat)?;
     let public = key_pair.public_key();
     let components = aws_sig::RsaPublicKeyComponents::<Vec<u8>>::from(public);
     Ok((components.n, components.e))
@@ -28,7 +28,7 @@ fn rsa_components_from_private_key(key_content: &[u8]) -> errors::Result<(Vec<u8
 
 fn rsa_components_from_public_key(key_content: &[u8]) -> errors::Result<(Vec<u8>, Vec<u8>)> {
     let public = aws_lc_rs::rsa::PublicKey::from_der(key_content)
-        .map_err(|e| ErrorKind::InvalidRsaKey(e.to_string()))?;
+        .map_err(|_| ErrorKind::InvalidKeyFormat)?;
 
     let components = aws_sig::RsaPublicKeyComponents::<Vec<u8>>::from(&public);
     Ok((components.n, components.e))
@@ -41,15 +41,15 @@ fn ec_components_from_private_key(
     let (signing_alg, curve, pub_elem_bytes) = match alg {
         Algorithm::ES256 => (&ECDSA_P256_SHA256_FIXED_SIGNING, EllipticCurve::P256, 32),
         Algorithm::ES384 => (&ECDSA_P384_SHA384_FIXED_SIGNING, EllipticCurve::P384, 48),
-        _ => return Err(ErrorKind::InvalidEcdsaKey.into()),
+        _ => return Err(ErrorKind::InvalidKeyFormat.into()),
     };
 
     let key_pair = EcdsaKeyPair::from_pkcs8(signing_alg, key_content)
-        .map_err(|_| ErrorKind::InvalidEcdsaKey)?;
+        .map_err(|_| ErrorKind::InvalidKeyFormat)?;
 
     let pub_bytes = key_pair.public_key().as_ref();
     if pub_bytes[0] != 4 {
-        return Err(ErrorKind::InvalidEcdsaKey.into());
+        return Err(ErrorKind::InvalidKeyFormat.into());
     }
 
     let (x, y) = pub_bytes[1..].split_at(pub_elem_bytes);
@@ -62,7 +62,7 @@ fn ed_pub_components_from_private_key(
 ) -> errors::Result<Vec<u8>> {
     match curve_type {
         EllipticCurve::Ed25519 => Ok(Ed25519KeyPair::from_pkcs8(encoding_key)
-            .map_err(|_| ErrorKind::InvalidEddsaKey)?
+            .map_err(|_| ErrorKind::InvalidKeyFormat)?
             .public_key()
             .as_ref()
             .to_vec()),

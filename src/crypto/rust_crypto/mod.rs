@@ -1,6 +1,5 @@
 use ::rsa::{
-    PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey,
-    pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey},
+    PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey, pkcs1::DecodeRsaPublicKey,
     traits::PublicKeyParts,
 };
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
@@ -21,15 +20,15 @@ mod hmac;
 mod rsa;
 
 fn rsa_components_from_private_key(key_content: &[u8]) -> errors::Result<(Vec<u8>, Vec<u8>)> {
-    let private_key = RsaPrivateKey::from_pkcs1_der(key_content)
-        .map_err(|e| ErrorKind::InvalidRsaKey(e.to_string()))?;
+    let private_key =
+        RsaPrivateKey::from_pkcs8_der(key_content).map_err(|_| ErrorKind::InvalidKeyFormat)?;
     let public_key = private_key.to_public_key();
     Ok((public_key.n_bytes().into_vec(), public_key.e_bytes().into_vec()))
 }
 
 fn rsa_components_from_public_key(key_content: &[u8]) -> errors::Result<(Vec<u8>, Vec<u8>)> {
-    let public_key = RsaPublicKey::from_pkcs1_der(key_content)
-        .map_err(|e| ErrorKind::InvalidRsaKey(e.to_string()))?;
+    let public_key =
+        RsaPublicKey::from_pkcs1_der(key_content).map_err(|_| ErrorKind::InvalidKeyFormat)?;
     Ok((public_key.n_bytes().into_vec(), public_key.e_bytes().into_vec()))
 }
 
@@ -40,29 +39,29 @@ fn ec_components_from_private_key(
     match alg {
         Algorithm::ES256 => {
             let signing_key = P256SigningKey::from_pkcs8_der(key_content)
-                .map_err(|_| ErrorKind::InvalidEcdsaKey)?;
+                .map_err(|_| ErrorKind::InvalidKeyFormat)?;
             let public_key = signing_key.verifying_key();
             let encoded = public_key.to_sec1_point(false);
             match encoded.coordinates() {
                 p256::elliptic_curve::sec1::Coordinates::Uncompressed { x, y } => {
                     Ok((EllipticCurve::P256, x.to_vec(), y.to_vec()))
                 }
-                _ => Err(ErrorKind::InvalidEcdsaKey.into()),
+                _ => Err(ErrorKind::InvalidKeyFormat.into()),
             }
         }
         Algorithm::ES384 => {
             let signing_key = P384SigningKey::from_pkcs8_der(key_content)
-                .map_err(|_| ErrorKind::InvalidEcdsaKey)?;
+                .map_err(|_| ErrorKind::InvalidKeyFormat)?;
             let public_key = signing_key.verifying_key();
             let encoded = public_key.to_sec1_point(false);
             match encoded.coordinates() {
                 p384::elliptic_curve::sec1::Coordinates::Uncompressed { x, y } => {
                     Ok((EllipticCurve::P384, x.to_vec(), y.to_vec()))
                 }
-                _ => Err(ErrorKind::InvalidEcdsaKey.into()),
+                _ => Err(ErrorKind::InvalidKeyFormat.into()),
             }
         }
-        _ => Err(ErrorKind::InvalidEcdsaKey.into()),
+        _ => Err(ErrorKind::InvalidKeyFormat.into()),
     }
 }
 
@@ -72,7 +71,7 @@ fn ed_pub_components_from_private_key(
 ) -> errors::Result<Vec<u8>> {
     match curve_type {
         EllipticCurve::Ed25519 => Ok(Ed25519SigningKey::from_pkcs8_der(encoding_key)
-            .map_err(|_| ErrorKind::InvalidEddsaKey)?
+            .map_err(|_| ErrorKind::InvalidKeyFormat)?
             .verifying_key()
             .as_bytes()
             .to_vec()),

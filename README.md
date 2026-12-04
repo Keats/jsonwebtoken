@@ -5,6 +5,7 @@
 See [JSON Web Tokens](https://en.wikipedia.org/wiki/JSON_Web_Token) for more information on what JSON Web Tokens are.
 
 ## Installation
+
 Add the following to Cargo.toml:
 
 ```toml
@@ -18,11 +19,13 @@ serde = { version = "1.0", features = ["derive"] }
 Two crypto backends are available via features, `aws_lc_rs` and `rust_crypto`, at most one of which must be enabled. If you select neither feature, you need to provide your own `CryptoProvider`.
 
 For examples of how to implement a `CryptoProvider`, see
+
 - [arckoor/jsonwebtoken-providers](https://github.com/arckoor/jsonwebtoken-providers)
 
 The minimum required Rust version (MSRV) is specified in the `rust-version` field in this project's [Cargo.toml](Cargo.toml).
 
 ## Algorithms
+
 This library currently supports the following:
 
 - HS256
@@ -38,11 +41,12 @@ This library currently supports the following:
 - ES384
 - EdDSA
 
-
 ## How to use
+
 Complete examples are available in the examples directory: a basic one and one with a custom header.
 
 In terms of imports and structs:
+
 ```rust
 use serde::{Serialize, Deserialize};
 use jsonwebtoken::{encode, decode, Header, Extras, Algorithm, Validation, EncodingKey, DecodingKey};
@@ -57,6 +61,7 @@ struct Claims {
 ```
 
 ### Claims
+
 The claims fields which can be validated. (see [validation](#validation))
 
 ```rust
@@ -72,6 +77,7 @@ struct Claims {
 ```
 
 ### Header
+
 The default algorithm is HS256, which uses a shared secret.
 
 ```rust
@@ -79,6 +85,7 @@ let token = encode(&Header::default(), &my_claims, &EncodingKey::from_secret("se
 ```
 
 #### Custom headers & changing algorithm
+
 All the parameters from the RFC are supported but the default header only has `typ` and `alg` set.
 If you want to set the `kid` parameter or change the algorithm for example:
 
@@ -92,6 +99,7 @@ header.extras = extras;
 
 let token = encode(&header, &my_claims, &EncodingKey::from_secret("secret".as_ref())?)?;
 ```
+
 Look at `examples/custom_header.rs` for a full working example.
 
 ### Encoding
@@ -100,19 +108,21 @@ Look at `examples/custom_header.rs` for a full working example.
 // HS256
 let token = encode(&Header::default(), &my_claims, &EncodingKey::from_secret("secret".as_ref())?)?;
 // RSA
-let token = encode(&Header::new(Algorithm::RS256), &my_claims, &EncodingKey::from_rsa_pem(include_bytes!("privkey.pem"))?)?;
+let token = encode(&Header::new(Algorithm::RS256), &my_claims, &EncodingKey::from_pem(include_bytes!("privkey.pem"))?)?;
 ```
+
 Encoding a JWT takes 3 parameters:
 
 - a header: the `Header` struct
 - some claims: your own struct
 - a key/secret
 
-When using HS256, HS384, or HS512, the key is always a shared secret like in the example above. When using
-RSA/EC, the key should always be the content of the private key in PEM or DER format.
+When using HS256, HS384, or HS512, the key is always a shared secret like in the example above.
+When using asymmetric algorithm, the key should be PEM encoded for `from_pem`, or PKCS#8 formatted DER for `from_pkcs8`.
+PKCS#1 DER is supported via `from_pkcs1`, but its use is discouraged. Prefer PKCS#8.
 
-If your key is in PEM format, it is better performance wise to generate the `EncodingKey` once in a `lazy_static` or
-something similar and reuse it.
+Since all key encodings are validated during loading, it is better performance wise to generate the `EncodingKey`
+once in a `lazy_static` or something similar and reuse it.
 
 ### Encoding and decoding JWS
 
@@ -144,6 +154,7 @@ let tp = my_jwk.thumbprint(jsonwebtoken::jwk::ThumbprintHash::SHA256)?;
 // `token` is a struct with 2 fields: `header` and `claims` where `claims` is your own struct.
 let token = decode::<Claims>(&token, &DecodingKey::from_secret("secret".as_ref())?, &Validation::default())?;
 ```
+
 `decode` can result in errors for a variety of reasons:
 
 - the token or its signature is invalid
@@ -151,7 +162,9 @@ let token = decode::<Claims>(&token, &DecodingKey::from_secret("secret".as_ref()
 - validation of at least one reserved claim failed
 
 As with encoding, when using HS256, HS384, or HS512, the key is always a shared secret like in the example above. When using
-RSA/EC, the key should always be the content of the public key in PEM (or certificate in this case) or DER format.
+When using asymmetric algorithm, the key should be PEM encoded for `from_pem`, or SPKI formatted DER for `from_spki`.
+PKCS#1 DER is supported via `from_pkcs1`, but its use is discouraged. Prefer SPKI.
+As for encoding, keys are validated during loading, so reusing `DecodingKey` is recommended.
 
 In some cases, for example if you don't know the algorithm used or need to grab the `kid`, you can choose to decode only the header:
 
@@ -166,10 +179,10 @@ The main use-case is for JWK where your public key is in a JSON format like so:
 
 ```json
 {
-   "kty":"RSA",
-   "e":"AQAB",
-   "kid":"6a7a119f-0876-4f7e-8d0f-bf3ea1391dd8",
-   "n":"yRE6rHuNR0QbHO3H3Kt2pOKGVhQqGZXInOduQNxXzuKlvQTLUTv4l4sggh5_CYYi_cvI-SXVT9kPWSKXxJXBXd_4LkvcPuUakBoAkfh-eiFVMh2VrUyWyj3MFl0HTVF9KwRXLAcwkREiS3npThHRyIxuy0ZMeZfxVL5arMhw1SRELB8HoGfG_AtH89BIE9jDBHZ9dLelK9a184zAf8LwoPLxvJb3Il5nncqPcSfKDDodMFBIMc4lQzDKL5gvmiXLXB1AGLm8KBjfE8s3L5xqi-yUod-j8MtvIj812dkS4QMiRVN_by2h3ZY8LYVGrqZXZTcgn2ujn8uKjXLZVD5TdQ"
+    "kty": "RSA",
+    "e": "AQAB",
+    "kid": "6a7a119f-0876-4f7e-8d0f-bf3ea1391dd8",
+    "n": "yRE6rHuNR0QbHO3H3Kt2pOKGVhQqGZXInOduQNxXzuKlvQTLUTv4l4sggh5_CYYi_cvI-SXVT9kPWSKXxJXBXd_4LkvcPuUakBoAkfh-eiFVMh2VrUyWyj3MFl0HTVF9KwRXLAcwkREiS3npThHRyIxuy0ZMeZfxVL5arMhw1SRELB8HoGfG_AtH89BIE9jDBHZ9dLelK9a184zAf8LwoPLxvJb3Il5nncqPcSfKDDodMFBIMc4lQzDKL5gvmiXLXB1AGLm8KBjfE8s3L5xqi-yUod-j8MtvIj812dkS4QMiRVN_by2h3ZY8LYVGrqZXZTcgn2ujn8uKjXLZVD5TdQ"
 }
 ```
 
@@ -178,19 +191,17 @@ The main use-case is for JWK where your public key is in a JSON format like so:
 let token = decode::<Claims>(&token, &DecodingKey::from_rsa_components(jwk["n"], jwk["e"])?, &Validation::new(Algorithm::RS256))?;
 ```
 
-If your key is in PEM format, it is better performance wise to generate the `DecodingKey` once in a `lazy_static` or
-something similar and reuse it.
+### Convert SEC1 private key to PKCS#8
 
-### Convert SEC1 private key to PKCS8
-`jsonwebtoken` currently only supports PKCS8 format for private EC keys. If your key has `BEGIN EC PRIVATE KEY` at the top,
-this is a SEC1 type and can be converted to PKCS8 like so:
+`jsonwebtoken` currently only supports PKCS#8 format for private EC keys. If your key has `BEGIN EC PRIVATE KEY` at the top,
+this is a SEC1 type and can be converted to PKCS#8 like so:
 
 ```bash
 openssl pkcs8 -topk8 -nocrypt -in sec1.pem -out pkcs8.pem
 ```
 
-
 ## Validation
+
 This library automatically validates the `exp` claim. You can also validate the `nbf`, `sub`, `iss`, and `aud` but
 those require setting the expected values in the `Validation` struct. In the case of `aud`, if there is a value set in the token but
 not in the `Validation`, the token will be rejected.

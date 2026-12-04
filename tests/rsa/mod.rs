@@ -1,15 +1,12 @@
 use serde::{Deserialize, Serialize};
-#[cfg(feature = "use_pem")]
 use time::OffsetDateTime;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 use jsonwebtoken::{
-    Algorithm, DecodingKey, EncodingKey,
+    Algorithm, DecodingKey, EncodingKey, Header, Validation,
     crypto::{sign, verify},
+    decode, encode,
 };
-#[cfg(feature = "use_pem")]
-use jsonwebtoken::{Header, Validation, decode, encode};
-
 const RSA_ALGORITHMS: &[Algorithm] = &[
     Algorithm::RS256,
     Algorithm::RS384,
@@ -26,7 +23,6 @@ pub struct Claims {
     exp: i64,
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn round_trip_sign_verification_pem_pkcs1() {
@@ -36,21 +32,17 @@ fn round_trip_sign_verification_pem_pkcs1() {
 
     for &alg in RSA_ALGORITHMS {
         let encrypted =
-            sign(b"hello world", &EncodingKey::from_rsa_pem(privkey_pem).unwrap(), alg).unwrap();
+            sign(b"hello world", &EncodingKey::from_pem(privkey_pem).unwrap(), alg).unwrap();
 
-        let is_valid = verify(
-            &encrypted,
-            b"hello world",
-            &DecodingKey::from_rsa_pem(pubkey_pem).unwrap(),
-            alg,
-        )
-        .unwrap();
+        let is_valid =
+            verify(&encrypted, b"hello world", &DecodingKey::from_pem(pubkey_pem).unwrap(), alg)
+                .unwrap();
         assert!(is_valid);
 
         let cert_is_valid = verify(
             &encrypted,
             b"hello world",
-            &DecodingKey::from_rsa_pem(certificate_pem).unwrap(),
+            &DecodingKey::from_pem(certificate_pem).unwrap(),
             alg,
         )
         .unwrap();
@@ -58,7 +50,6 @@ fn round_trip_sign_verification_pem_pkcs1() {
     }
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn round_trip_sign_verification_pem_pkcs8() {
@@ -68,21 +59,17 @@ fn round_trip_sign_verification_pem_pkcs8() {
 
     for &alg in RSA_ALGORITHMS {
         let encrypted =
-            sign(b"hello world", &EncodingKey::from_rsa_pem(privkey_pem).unwrap(), alg).unwrap();
+            sign(b"hello world", &EncodingKey::from_pem(privkey_pem).unwrap(), alg).unwrap();
 
-        let is_valid = verify(
-            &encrypted,
-            b"hello world",
-            &DecodingKey::from_rsa_pem(pubkey_pem).unwrap(),
-            alg,
-        )
-        .unwrap();
+        let is_valid =
+            verify(&encrypted, b"hello world", &DecodingKey::from_pem(pubkey_pem).unwrap(), alg)
+                .unwrap();
         assert!(is_valid);
 
         let cert_is_valid = verify(
             &encrypted,
             b"hello world",
-            &DecodingKey::from_rsa_pem(certificate_pem).unwrap(),
+            &DecodingKey::from_pem(certificate_pem).unwrap(),
             alg,
         )
         .unwrap();
@@ -97,15 +84,15 @@ fn round_trip_sign_verification_der() {
     let pubkey_der = include_bytes!("public_rsa_key.der");
 
     for &alg in RSA_ALGORITHMS {
-        let encrypted = sign(b"hello world", &EncodingKey::from_rsa_der(privkey_der), alg).unwrap();
+        let encrypted =
+            sign(b"hello world", &EncodingKey::from_pkcs1(privkey_der).unwrap(), alg).unwrap();
         let is_valid =
-            verify(&encrypted, b"hello world", &DecodingKey::from_rsa_der(pubkey_der), alg)
+            verify(&encrypted, b"hello world", &DecodingKey::from_pkcs1(pubkey_der).unwrap(), alg)
                 .unwrap();
         assert!(is_valid);
     }
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn round_trip_claim() {
@@ -120,11 +107,11 @@ fn round_trip_claim() {
 
     for &alg in RSA_ALGORITHMS {
         let token =
-            encode(&Header::new(alg), &my_claims, &EncodingKey::from_rsa_pem(privkey_pem).unwrap())
+            encode(&Header::new(alg), &my_claims, &EncodingKey::from_pem(privkey_pem).unwrap())
                 .unwrap();
         let token_data = decode::<Claims>(
             &token,
-            &DecodingKey::from_rsa_pem(pubkey_pem).unwrap(),
+            &DecodingKey::from_pem(pubkey_pem).unwrap(),
             &Validation::new(alg),
         )
         .unwrap();
@@ -133,7 +120,7 @@ fn round_trip_claim() {
 
         let cert_token_data = decode::<Claims>(
             &token,
-            &DecodingKey::from_rsa_pem(certificate_pem).unwrap(),
+            &DecodingKey::from_pem(certificate_pem).unwrap(),
             &Validation::new(alg),
         )
         .unwrap();
@@ -142,7 +129,6 @@ fn round_trip_claim() {
     }
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn rsa_modulus_exponent() {
@@ -158,7 +144,7 @@ fn rsa_modulus_exponent() {
     let encrypted = encode(
         &Header::new(Algorithm::RS256),
         &my_claims,
-        &EncodingKey::from_rsa_pem(privkey.as_ref()).unwrap(),
+        &EncodingKey::from_pem(privkey).unwrap(),
     )
     .unwrap();
     let res = decode::<Claims>(
@@ -169,7 +155,6 @@ fn rsa_modulus_exponent() {
     assert!(res.is_ok());
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn rsa_jwk() {
@@ -194,7 +179,7 @@ fn rsa_jwk() {
     let encrypted = encode(
         &Header::new(Algorithm::RS256),
         &my_claims,
-        &EncodingKey::from_rsa_pem(privkey.as_ref()).unwrap(),
+        &EncodingKey::from_pem(privkey).unwrap(),
     )
     .unwrap();
     let res = decode::<Claims>(
@@ -206,7 +191,6 @@ fn rsa_jwk() {
 }
 
 // https://jwt.io/ is often used for examples so ensure their example works with jsonwebtoken
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn roundtrip_with_jwtio_example_jey() {
@@ -222,12 +206,12 @@ fn roundtrip_with_jwtio_example_jey() {
 
     for &alg in RSA_ALGORITHMS {
         let token =
-            encode(&Header::new(alg), &my_claims, &EncodingKey::from_rsa_pem(privkey_pem).unwrap())
+            encode(&Header::new(alg), &my_claims, &EncodingKey::from_pem(privkey_pem).unwrap())
                 .unwrap();
 
         let token_data = decode::<Claims>(
             &token,
-            &DecodingKey::from_rsa_pem(pubkey_pem).unwrap(),
+            &DecodingKey::from_pem(pubkey_pem).unwrap(),
             &Validation::new(alg),
         )
         .unwrap();
@@ -235,7 +219,7 @@ fn roundtrip_with_jwtio_example_jey() {
 
         let cert_token_data = decode::<Claims>(
             &token,
-            &DecodingKey::from_rsa_pem(certificate_pem).unwrap(),
+            &DecodingKey::from_pem(certificate_pem).unwrap(),
             &Validation::new(alg),
         )
         .unwrap();
@@ -243,7 +227,6 @@ fn roundtrip_with_jwtio_example_jey() {
     }
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn rsa_jwk_from_key() {
@@ -251,7 +234,7 @@ fn rsa_jwk_from_key() {
     use serde_json::json;
 
     let privkey = include_str!("private_rsa_key_pkcs8.pem");
-    let encoding_key = EncodingKey::from_rsa_pem(privkey.as_ref()).unwrap();
+    let encoding_key = EncodingKey::from_pem(privkey).unwrap();
     let jwk = Jwk::from_encoding_key(&encoding_key, Algorithm::RS256).unwrap();
     assert_eq!(jwk, serde_json::from_value(json!({
         "kty": "RSA",

@@ -1,8 +1,12 @@
 use std::str::FromStr;
 
+use der::oid::ObjectIdentifier;
 use serde::{Deserialize, Serialize};
 
-use crate::errors::{Error, ErrorKind, Result};
+use crate::{
+    errors::{Error, ErrorKind, Result},
+    parsing::{EC_OID, ED_OID, RSA_OID},
+};
 
 #[derive(Debug, Eq, PartialEq, Copy, Clone, Serialize, Deserialize)]
 /// Supported families of algorithms.
@@ -32,6 +36,15 @@ impl AlgorithmFamily {
             ],
             Self::Ec => &[Algorithm::ES256, Algorithm::ES384],
             Self::Ed => &[Algorithm::EdDSA],
+        }
+    }
+
+    pub(crate) fn from_oid(oid: &ObjectIdentifier) -> Option<Self> {
+        match *oid {
+            RSA_OID => Some(Self::Rsa),
+            EC_OID => Some(Self::Ec),
+            ED_OID => Some(Self::Ed),
+            _ => None,
         }
     }
 }

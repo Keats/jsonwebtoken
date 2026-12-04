@@ -528,11 +528,7 @@ impl Jwk {
                 AlgorithmFamily::Ed => {
                     // Get the curve type based off the encoding key length
                     // Note: here we will receive a DER key which contains a 16 byte ANS.1 header
-                    let curve_type: EllipticCurve = match key.as_bytes().len() {
-                        // 16 byte header + 32 byte Ed25519 key
-                        48 => Ok(EllipticCurve::Ed25519),
-                        _ => Err(Error::from(ErrorKind::InvalidEddsaKey)),
-                    }?;
+                    let curve_type = EllipticCurve::Ed25519;
 
                     // Extract the public key from the encoding key
                     let public_key_bytes = (CryptoProvider::get_default()
@@ -593,16 +589,12 @@ impl Jwk {
                 }
                 crate::algorithms::AlgorithmFamily::Ed => {
                     let pub_bytes = key.try_get_as_bytes()?;
-                    let (curve_type, x) = match pub_bytes.len() {
-                        // ED25519: https://datatracker.ietf.org/doc/html/rfc8032#section-5.1.5
-                        32 => (EllipticCurve::Ed25519, pub_bytes),
-                        _ => return Err(ErrorKind::InvalidEddsaKey.into()),
-                    };
+                    let curve = EllipticCurve::Ed25519;
 
                     AlgorithmParameters::OctetKeyPair(OctetKeyPairParameters {
                         key_type: OctetKeyPairType::OctetKeyPair,
-                        curve: curve_type,
-                        x: b64_encode(x),
+                        curve,
+                        x: b64_encode(pub_bytes),
                     })
                 }
             },
@@ -867,14 +859,12 @@ mod tests {
 
     #[test]
     #[wasm_bindgen_test]
-    #[cfg(feature = "use_pem")]
     fn check_jwk_from_decoding_key_rsa() {
         let enc_key =
-            EncodingKey::from_rsa_pem(include_bytes!("../tests/rsa/private_rsa_key_pkcs8.pem"))
+            EncodingKey::from_pem(include_bytes!("../tests/rsa/private_rsa_key_pkcs8.pem"))
                 .unwrap();
         let dec_key =
-            DecodingKey::from_rsa_pem(include_bytes!("../tests/rsa/public_rsa_key_pkcs8.pem"))
-                .unwrap();
+            DecodingKey::from_pem(include_bytes!("../tests/rsa/public_rsa_key_pkcs8.pem")).unwrap();
         let expected_jwk = Jwk::from_encoding_key(&enc_key, Algorithm::RS256).unwrap();
         let jwk = Jwk::from_decoding_key(&dec_key, Some(Algorithm::RS256)).unwrap();
         assert_eq!(jwk, expected_jwk);
@@ -882,14 +872,11 @@ mod tests {
 
     #[test]
     #[wasm_bindgen_test]
-    #[cfg(feature = "use_pem")]
     fn check_jwk_from_decoding_key_ec() {
         let enc_key =
-            EncodingKey::from_ec_pem(include_bytes!("../tests/ecdsa/private_ecdsa_key.pem"))
-                .unwrap();
+            EncodingKey::from_pem(include_bytes!("../tests/ecdsa/private_ecdsa_key.pem")).unwrap();
         let dec_key =
-            DecodingKey::from_ec_pem(include_bytes!("../tests/ecdsa/public_ecdsa_key.pem"))
-                .unwrap();
+            DecodingKey::from_pem(include_bytes!("../tests/ecdsa/public_ecdsa_key.pem")).unwrap();
         let expected_jwk = Jwk::from_encoding_key(&enc_key, Algorithm::ES256).unwrap();
         let jwk = Jwk::from_decoding_key(&dec_key, Some(Algorithm::ES256)).unwrap();
         assert_eq!(jwk, expected_jwk);
@@ -897,14 +884,12 @@ mod tests {
 
     #[test]
     #[wasm_bindgen_test]
-    #[cfg(feature = "use_pem")]
     fn check_jwk_from_decoding_key_ed() {
         let enc_key =
-            EncodingKey::from_ed_pem(include_bytes!("../tests/eddsa/private_ed25519_key.pem"))
+            EncodingKey::from_pem(include_bytes!("../tests/eddsa/private_ed25519_key.pem"))
                 .unwrap();
         let dec_key =
-            DecodingKey::from_ed_pem(include_bytes!("../tests/eddsa/public_ed25519_key.pem"))
-                .unwrap();
+            DecodingKey::from_pem(include_bytes!("../tests/eddsa/public_ed25519_key.pem")).unwrap();
         let expected_jwk = Jwk::from_encoding_key(&enc_key, Algorithm::EdDSA).unwrap();
         let jwk = Jwk::from_decoding_key(&dec_key, Some(Algorithm::EdDSA)).unwrap();
         assert_eq!(jwk, expected_jwk);
