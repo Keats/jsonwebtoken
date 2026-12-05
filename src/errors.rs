@@ -40,14 +40,6 @@ pub enum ErrorKind {
     InvalidToken,
     /// When the signature doesn't match
     InvalidSignature,
-    /// When the secret given is not a valid ECDSA key
-    InvalidEcdsaKey,
-    /// When the secret given is not a valid EdDSA key
-    InvalidEddsaKey,
-    /// When the secret given is not a valid RSA key
-    InvalidRsaKey(String),
-    /// We could not sign with the given key
-    RsaFailedSigning,
     /// Signing failed
     Signing(String),
     /// When the algorithm from string doesn't match the one passed to `from_str`
@@ -81,6 +73,8 @@ pub enum ErrorKind {
     // 3rd party errors
     /// An error happened when decoding some base64 text
     Base64(base64::DecodeError),
+    /// An error happened when decoding some base64 text in constant time
+    Base64Ct(base64ct::Error),
     /// An error happened while serializing/deserializing JSON
     Json(Arc<serde_json::Error>),
     /// Some of the text was invalid UTF-8
@@ -94,11 +88,7 @@ impl StdError for Error {
         match &*self.0 {
             ErrorKind::InvalidToken => None,
             ErrorKind::InvalidSignature => None,
-            ErrorKind::InvalidEcdsaKey => None,
-            ErrorKind::InvalidEddsaKey => None,
-            ErrorKind::RsaFailedSigning => None,
             ErrorKind::Signing(_) => None,
-            ErrorKind::InvalidRsaKey(_) => None,
             ErrorKind::ExpiredSignature => None,
             ErrorKind::MissingAlgorithm => None,
             ErrorKind::MissingRequiredClaim(_) => None,
@@ -112,6 +102,7 @@ impl StdError for Error {
             ErrorKind::InvalidAlgorithmName => None,
             ErrorKind::InvalidKeyFormat => None,
             ErrorKind::Base64(err) => Some(err),
+            ErrorKind::Base64Ct(err) => Some(err),
             ErrorKind::Json(err) => Some(err.as_ref()),
             ErrorKind::Utf8(err) => Some(err),
             ErrorKind::Provider(_) => None,
@@ -124,9 +115,7 @@ impl fmt::Display for Error {
         match &*self.0 {
             ErrorKind::InvalidToken
             | ErrorKind::InvalidSignature
-            | ErrorKind::InvalidEcdsaKey
             | ErrorKind::ExpiredSignature
-            | ErrorKind::RsaFailedSigning
             | ErrorKind::MissingAlgorithm
             | ErrorKind::InvalidIssuer
             | ErrorKind::InvalidAudience
@@ -135,15 +124,14 @@ impl fmt::Display for Error {
             | ErrorKind::InvalidAlgorithm
             | ErrorKind::UnsupportedAlgorithm
             | ErrorKind::InvalidKeyFormat
-            | ErrorKind::InvalidEddsaKey
             | ErrorKind::InvalidAlgorithmName => write!(f, "{:?}", self.0),
             ErrorKind::MissingRequiredClaim(c) => write!(f, "Missing required claim: {}", c),
             ErrorKind::InvalidClaimFormat(c) => write!(f, "Invalid format for claim: {}", c),
-            ErrorKind::InvalidRsaKey(msg) => write!(f, "RSA key invalid: {}", msg),
             ErrorKind::Signing(msg) => write!(f, "Signing failed: {}", msg),
             ErrorKind::Json(err) => write!(f, "JSON error: {}", err),
             ErrorKind::Utf8(err) => write!(f, "UTF-8 error: {}", err),
             ErrorKind::Base64(err) => write!(f, "Base64 error: {}", err),
+            ErrorKind::Base64Ct(err) => write!(f, "Base64Ct error: {}", err),
             ErrorKind::Provider(msg) => write!(f, "Custom provider error: {}", msg),
         }
     }
@@ -164,6 +152,12 @@ impl From<base64::DecodeError> for Error {
     }
 }
 
+impl From<base64ct::Error> for Error {
+    fn from(err: base64ct::Error) -> Error {
+        new_error(ErrorKind::Base64Ct(err))
+    }
+}
+
 impl From<serde_json::Error> for Error {
     fn from(err: serde_json::Error) -> Error {
         new_error(ErrorKind::Json(Arc::new(err)))
@@ -173,6 +167,12 @@ impl From<serde_json::Error> for Error {
 impl From<::std::string::FromUtf8Error> for Error {
     fn from(err: ::std::string::FromUtf8Error) -> Error {
         new_error(ErrorKind::Utf8(err))
+    }
+}
+
+impl From<der::Error> for crate::errors::Error {
+    fn from(_: der::Error) -> Self {
+        ErrorKind::InvalidKeyFormat.into()
     }
 }
 

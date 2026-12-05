@@ -1,14 +1,12 @@
 use serde::{Deserialize, Serialize};
-#[cfg(feature = "use_pem")]
 use time::OffsetDateTime;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 use jsonwebtoken::{
-    Algorithm, DecodingKey, EncodingKey,
+    Algorithm, DecodingKey, EncodingKey, Header, Validation,
     crypto::{sign, verify},
+    decode, encode,
 };
-#[cfg(feature = "use_pem")]
-use jsonwebtoken::{Header, Validation, decode, encode};
 
 #[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct Claims {
@@ -19,38 +17,40 @@ pub struct Claims {
 
 #[test]
 #[wasm_bindgen_test]
-fn round_trip_sign_verification_pk8() {
-    let privkey = include_bytes!("private_ecdsa_key.pk8");
-    let pubkey = include_bytes!("public_ecdsa_key.pk8");
+fn round_trip_sign_verification_der() {
+    let privkey = include_bytes!("private_ecdsa_key.der");
+    let pubkey = include_bytes!("public_ecdsa_key.der");
 
     let encrypted =
-        sign(b"hello world", &EncodingKey::from_ec_der(privkey), Algorithm::ES256).unwrap();
-    let is_valid =
-        verify(&encrypted, b"hello world", &DecodingKey::from_ec_der(pubkey), Algorithm::ES256)
-            .unwrap();
-    assert!(is_valid);
-}
-
-#[cfg(feature = "use_pem")]
-#[test]
-#[wasm_bindgen_test]
-fn round_trip_sign_verification_pem() {
-    let privkey_pem = include_bytes!("private_ecdsa_key.pem");
-    let pubkey_pem = include_bytes!("public_ecdsa_key.pem");
-    let encrypted =
-        sign(b"hello world", &EncodingKey::from_ec_pem(privkey_pem).unwrap(), Algorithm::ES256)
-            .unwrap();
+        sign(b"hello world", &EncodingKey::from_pkcs8(privkey).unwrap(), Algorithm::ES256).unwrap();
     let is_valid = verify(
         &encrypted,
         b"hello world",
-        &DecodingKey::from_ec_pem(pubkey_pem).unwrap(),
+        &DecodingKey::from_spki(pubkey).unwrap(),
         Algorithm::ES256,
     )
     .unwrap();
     assert!(is_valid);
 }
 
-#[cfg(feature = "use_pem")]
+#[test]
+#[wasm_bindgen_test]
+fn round_trip_sign_verification_pem() {
+    let privkey_pem = include_bytes!("private_ecdsa_key.pem");
+    let pubkey_pem = include_bytes!("public_ecdsa_key.pem");
+    let encrypted =
+        sign(b"hello world", &EncodingKey::from_pem(privkey_pem).unwrap(), Algorithm::ES256)
+            .unwrap();
+    let is_valid = verify(
+        &encrypted,
+        b"hello world",
+        &DecodingKey::from_pem(pubkey_pem).unwrap(),
+        Algorithm::ES256,
+    )
+    .unwrap();
+    assert!(is_valid);
+}
+
 #[test]
 #[wasm_bindgen_test]
 fn round_trip_claim() {
@@ -64,19 +64,18 @@ fn round_trip_claim() {
     let token = encode(
         &Header::new(Algorithm::ES256),
         &my_claims,
-        &EncodingKey::from_ec_pem(privkey_pem).unwrap(),
+        &EncodingKey::from_pem(privkey_pem).unwrap(),
     )
     .unwrap();
     let token_data = decode::<Claims>(
         &token,
-        &DecodingKey::from_ec_pem(pubkey_pem).unwrap(),
+        &DecodingKey::from_pem(pubkey_pem).unwrap(),
         &Validation::new(Algorithm::ES256),
     )
     .unwrap();
     assert_eq!(my_claims, token_data.claims);
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn ec_x_y() {
@@ -92,7 +91,7 @@ fn ec_x_y() {
     let encrypted = encode(
         &Header::new(Algorithm::ES256),
         &my_claims,
-        &EncodingKey::from_ec_pem(privkey.as_ref()).unwrap(),
+        &EncodingKey::from_pem(privkey.as_ref()).unwrap(),
     )
     .unwrap();
     let res = decode::<Claims>(
@@ -103,7 +102,6 @@ fn ec_x_y() {
     assert!(res.is_ok());
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn ed_jwk() {
@@ -130,7 +128,7 @@ fn ed_jwk() {
     let encrypted = encode(
         &Header::new(Algorithm::ES256),
         &my_claims,
-        &EncodingKey::from_ec_pem(privkey.as_ref()).unwrap(),
+        &EncodingKey::from_pem(privkey.as_ref()).unwrap(),
     )
     .unwrap();
     let res = decode::<Claims>(
@@ -142,7 +140,6 @@ fn ed_jwk() {
 }
 
 // https://jwt.io/ is often used for examples so ensure their example works with jsonwebtoken
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn roundtrip_with_jwtio_example() {
@@ -157,19 +154,18 @@ fn roundtrip_with_jwtio_example() {
     let token = encode(
         &Header::new(Algorithm::ES384),
         &my_claims,
-        &EncodingKey::from_ec_pem(privkey_pem).unwrap(),
+        &EncodingKey::from_pem(privkey_pem).unwrap(),
     )
     .unwrap();
     let token_data = decode::<Claims>(
         &token,
-        &DecodingKey::from_ec_pem(pubkey_pem).unwrap(),
+        &DecodingKey::from_pem(pubkey_pem).unwrap(),
         &Validation::new(Algorithm::ES384),
     )
     .unwrap();
     assert_eq!(my_claims, token_data.claims);
 }
 
-#[cfg(feature = "use_pem")]
 #[test]
 #[wasm_bindgen_test]
 fn ec_jwk_from_key() {
@@ -177,7 +173,7 @@ fn ec_jwk_from_key() {
     use serde_json::json;
 
     let privkey = include_str!("private_ecdsa_key.pem");
-    let encoding_key = EncodingKey::from_ec_pem(privkey.as_ref()).unwrap();
+    let encoding_key = EncodingKey::from_pem(privkey.as_ref()).unwrap();
     let jwk = Jwk::from_encoding_key(&encoding_key, Algorithm::ES256).unwrap();
     assert_eq!(
         jwk,

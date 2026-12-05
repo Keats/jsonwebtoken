@@ -182,17 +182,14 @@ See the documentation of the CryptoProvider type for more information.
 pub(crate) fn ec_pub_components_from_public_key(
     pub_bytes: &[u8],
 ) -> Result<(EllipticCurve, Vec<u8>, Vec<u8>)> {
-    let (curve, pub_elem_bytes) = match pub_bytes.len() {
-        65 => (EllipticCurve::P256, 32),
-        97 => (EllipticCurve::P384, 48),
-        _ => return Err(ErrorKind::InvalidEcdsaKey.into()),
+    let point_length = (pub_bytes.len() - 1) / 2;
+    let curve = match point_length {
+        32 => EllipticCurve::P256,
+        48 => EllipticCurve::P384,
+        _ => return Err(ErrorKind::InvalidKeyFormat.into()),
     };
 
-    if pub_bytes[0] != 4 {
-        return Err(ErrorKind::InvalidEcdsaKey.into());
-    }
-
-    let (x, y) = pub_bytes[1..].split_at(pub_elem_bytes);
+    let (x, y) = pub_bytes[1..].split_at(point_length);
     Ok((curve, x.to_vec(), y.to_vec()))
 }
 
