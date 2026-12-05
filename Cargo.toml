@@ -40,18 +40,20 @@ ed25519-dalek = { version = "3", optional = true, features = ["pkcs8"] }
 hmac = { version = "0.13", optional = true }
 p256 = { version = "0.14", optional = true, features = ["ecdsa"] }
 p384 = { version = "0.14", optional = true, features = ["ecdsa"] }
+p521 = { version = "0.14", optional = true, features = ["ecdsa", "pkcs8"] }
 rsa = { version = "0.10", optional = true, features = ["getrandom", "pkcs1v15"] }
 sha2 = { version = "0.11", optional = true, features = ["oid"] }
 zeroize = { version = "1.8.2", features = ["derive"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
-getrandom = "0.4"
+getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3.1"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
 rand = { version = "0.10", features = ["std", "thread_rng"], default-features = false }
+
 [target.'cfg(not(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")))))'.dev-dependencies]
 # For the custom time example
 time = "0.3"
@@ -70,6 +72,7 @@ rust_crypto = [
     "dep:hmac",
     "dep:p256",
     "dep:p384",
+    "dep:p521",
     "dep:rsa",
     "dep:sha2",
 ]
