@@ -66,7 +66,7 @@ jobs:
 
             -   name: Run tests with no crypto backend
                 if: matrix.backend == 'aws_lc_rs'
-                run: cargo test --no-default-features --features use_pem --test missing_provider
+                run: cargo test --no-default-features --test missing_provider
 
     wasm:
         name: Run tests in wasm

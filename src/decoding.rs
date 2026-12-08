@@ -1,6 +1,5 @@
 use std::fmt::{Debug, Formatter};
 
-use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::de::DeserializeOwned;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -9,9 +8,10 @@ use crate::crypto::{CryptoProvider, JwtVerifier};
 use crate::errors::{ErrorKind, Result, new_error};
 use crate::header::Header;
 use crate::jwk::{AlgorithmParameters, Jwk};
-#[cfg(feature = "use_pem")]
-use crate::pem::decoder::PemEncodedKey;
-use crate::serialization::{DecodedJwtPartClaims, b64_decode};
+use crate::parsing::asn1::{decode_pem, decode_pkcs1, decode_spki};
+use crate::serialization::{
+    DecodedJwtPartClaims, b64_decode, b64_decode_ct, b64_decode_urlsafe_ct,
+};
 use crate::validation::{Validation, validate};
 
 /// The return type of a successful call to [decode](fn.decode.html).
@@ -91,7 +91,7 @@ impl DecodingKey {
         &self.kind
     }
 
-    /// If you're using HMAC, use this.
+    /// Load an HMAC secret.
     pub fn from_secret(secret: &[u8]) -> Result<Self> {
         if secret.is_empty() {
             return Err(new_error(ErrorKind::InvalidKeyFormat));
@@ -102,25 +102,45 @@ impl DecodingKey {
         })
     }
 
-    /// If you're using HMAC with a base64 encoded secret, use this.
+    /// Load an HMAC secret encoded as base64.
     pub fn from_base64_secret(secret: &str) -> Result<Self> {
-        let out = STANDARD.decode(secret)?;
+        let out = b64_decode_ct(secret)?;
         if out.is_empty() {
             return Err(new_error(ErrorKind::InvalidKeyFormat));
         }
         Ok(DecodingKey { family: AlgorithmFamily::Hmac, kind: DecodingKeyKind::SecretOrDer(out) })
     }
 
-    /// If you are loading a public RSA key in a PEM format, use this.
-    /// Only exists if the feature `use_pem` is enabled.
-    #[cfg(feature = "use_pem")]
-    pub fn from_rsa_pem(key: &[u8]) -> Result<Self> {
-        let pem_key = PemEncodedKey::new(key)?;
-        let content = pem_key.as_rsa_key()?;
+    /// Load an HMAC secret encoded as urlsafe unpadded base64.
+    pub fn from_urlsafe_base64_secret(secret: &str) -> Result<Self> {
+        let out = b64_decode_urlsafe_ct(secret)?;
+        if out.is_empty() {
+            return Err(new_error(ErrorKind::InvalidKeyFormat));
+        }
+        Ok(DecodingKey { family: AlgorithmFamily::Hmac, kind: DecodingKeyKind::SecretOrDer(out) })
+    }
+
+    /// Load a PKCS#1 encoded RSA public key. Prefer [`Self::from_spki`].
+    pub fn from_pkcs1(der: impl AsRef<[u8]>) -> Result<Self> {
+        decode_pkcs1(der.as_ref())?;
         Ok(DecodingKey {
             family: AlgorithmFamily::Rsa,
-            kind: DecodingKeyKind::SecretOrDer(content.to_vec()),
+            kind: DecodingKeyKind::SecretOrDer(der.as_ref().to_vec()),
         })
+    }
+
+    /// Load an SPKI encoded public key.
+    pub fn from_spki(der: impl AsRef<[u8]>) -> Result<Self> {
+        let (family, der) = decode_spki(der.as_ref())?;
+        Ok(DecodingKey { family, kind: DecodingKeyKind::SecretOrDer(der) })
+    }
+
+    /// Load a PEM encoded public key.
+    ///
+    /// Supports `PUBLIC KEY`, `RSA PUBLIC KEY` and `CERTIFICATE`.
+    pub fn from_pem(pem: impl AsRef<[u8]>) -> Result<Self> {
+        let (family, der) = decode_pem(pem.as_ref(), false)?;
+        Ok(DecodingKey { family, kind: DecodingKeyKind::SecretOrDer(der) })
     }
 
     /// If you have (n, e) RSA public key components as strings, use this.
@@ -141,18 +161,6 @@ impl DecodingKey {
         }
     }
 
-    /// If you have a ECDSA public key in PEM format, use this.
-    /// Only exists if the feature `use_pem` is enabled.
-    #[cfg(feature = "use_pem")]
-    pub fn from_ec_pem(key: &[u8]) -> Result<Self> {
-        let pem_key = PemEncodedKey::new(key)?;
-        let content = pem_key.as_ec_public_key()?;
-        Ok(DecodingKey {
-            family: AlgorithmFamily::Ec,
-            kind: DecodingKeyKind::SecretOrDer(content.to_vec()),
-        })
-    }
-
     /// If you have (x,y) ECDSA key components
     pub fn from_ec_components(x: &str, y: &str) -> Result<Self> {
         let x_cmp = b64_decode(x)?;
@@ -167,43 +175,6 @@ impl DecodingKey {
             family: AlgorithmFamily::Ec,
             kind: DecodingKeyKind::SecretOrDer(public_key),
         })
-    }
-
-    /// If you have a EdDSA public key in PEM format, use this.
-    /// Only exists if the feature `use_pem` is enabled.
-    /// Note: Ed448 keys are not supported
-    #[cfg(feature = "use_pem")]
-    pub fn from_ed_pem(key: &[u8]) -> Result<Self> {
-        let pem_key = PemEncodedKey::new(key)?;
-        let content = pem_key.as_ed_public_key()?;
-        Ok(DecodingKey {
-            family: AlgorithmFamily::Ed,
-            kind: DecodingKeyKind::SecretOrDer(content.to_vec()),
-        })
-    }
-
-    /// If you know what you're doing and have a RSA DER encoded public key, use this.
-    pub fn from_rsa_der(der: &[u8]) -> Self {
-        DecodingKey {
-            family: AlgorithmFamily::Rsa,
-            kind: DecodingKeyKind::SecretOrDer(der.to_vec()),
-        }
-    }
-
-    /// If you know what you're doing and have a EC DER encoded public key, use this.
-    pub fn from_ec_der(der: &[u8]) -> Self {
-        DecodingKey {
-            family: AlgorithmFamily::Ec,
-            kind: DecodingKeyKind::SecretOrDer(der.to_vec()),
-        }
-    }
-
-    /// If you know what you're doing and have a Ed DER encoded public key, use this.
-    pub fn from_ed_der(der: &[u8]) -> Self {
-        DecodingKey {
-            family: AlgorithmFamily::Ed,
-            kind: DecodingKeyKind::SecretOrDer(der.to_vec()),
-        }
     }
 
     /// From x part (base64 encoded) of the JWK encoding
@@ -226,7 +197,7 @@ impl DecodingKey {
             }
             AlgorithmParameters::OctetKeyPair(params) => DecodingKey::from_ed_components(&params.x),
             AlgorithmParameters::OctetKey(params) => {
-                let out = b64_decode(&params.value)?;
+                let out = b64_decode_urlsafe_ct(&params.value)?;
                 if out.is_empty() {
                     return Err(new_error(ErrorKind::InvalidKeyFormat));
                 }

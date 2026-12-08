@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Use `base64ct` for constant time secret decoding
+- Previous methods for asymmetric key loading have been removed, for `EncodingKey` use `from_pem`, `from_pkcs8` or `from_pkcs1`, for `DecodingKey` use `from_pem`, `from_spki` or `from_pkcs1`.
+
 ## 12.0.0 (2026-11-13)
 
 - Avoid duplicate token splitting and header parsing when decoding JWTs

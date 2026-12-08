@@ -5,7 +5,6 @@ authors = ["Vincent Prouillet <hello@vincentprouillet.com>"]
 license = "MIT"
 readme = "README.md"
 description = "Create and decode JWTs in a strongly typed way."
-homepage = "https://github.com/Keats/jsonwebtoken"
 repository = "https://github.com/Keats/jsonwebtoken"
 keywords = ["jwt", "api", "token", "jwk"]
 edition = "2024"
@@ -24,24 +23,22 @@ features = ["rust_crypto"]
 
 [dependencies]
 base64 = "0.23"
+base64ct = { version = "1.8", features = ["std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0"
 signature = { version = "3", features = ["alloc", "rand_core"] }
-
-# For PEM decoding
-pem = { version = "4", optional = true }
-simple_asn1 = { version = "0.6", optional = true }
+der = { version = "0.8.3", features = ["oid"] }
 
 # "aws_lc_rs" feature
 aws-lc-rs = { version = "1.15.0", optional = true }
 
 # "rust_crypto" feature
-ed25519-dalek = { version = "3", optional = true, features = ["pkcs8"] }
-hmac = { version = "0.13", optional = true }
+ed25519-dalek = { version = "3", optional = true, features = ["pkcs8", "zeroize"] }
+hmac = { version = "0.13", optional = true, features = ["zeroize"] }
 p256 = { version = "0.14", optional = true, features = ["ecdsa"] }
 p384 = { version = "0.14", optional = true, features = ["ecdsa"] }
 rsa = { version = "0.10", optional = true, features = ["getrandom", "pkcs1v15"] }
-sha2 = { version = "0.11", optional = true, features = ["oid"] }
+sha2 = { version = "0.11", optional = true, features = ["oid", "zeroize"] }
 zeroize = { version = "1.8.2", features = ["derive"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -63,8 +60,7 @@ time = { version = "0.3", features = ["wasm-bindgen"] }
 criterion = { version = "0.8", default-features = false }
 
 [features]
-default = ["use_pem"]
-use_pem = ["dep:pem", "dep:simple_asn1"]
+default = []
 rust_crypto = [
     "dep:ed25519-dalek",
     "dep:hmac",

@@ -3,9 +3,9 @@
 
 use rsa::{
     BoxedUint, Pkcs1v15Sign, PrivateKey as RsaPrivateKey, Pss, PublicKey as RsaPublicKey,
-    pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey},
+    pkcs1::DecodeRsaPublicKey,
     pkcs1v15,
-    pkcs8::AssociatedOid,
+    pkcs8::{AssociatedOid, DecodePrivateKey},
     pss,
     traits::SignatureScheme,
 };
@@ -29,7 +29,7 @@ fn try_sign_rsa<H>(
 where
     H: Digest + AssociatedOid + FixedOutputReset,
 {
-    let private_key = RsaPrivateKey::from_pkcs1_der(encoding_key.as_bytes())
+    let private_key = RsaPrivateKey::from_pkcs8_der(encoding_key.as_bytes())
         .map_err(signature::Error::from_source)?;
     if pss {
         let signing_key = pss::SigningKey::<H>::new(private_key);

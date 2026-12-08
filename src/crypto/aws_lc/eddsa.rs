@@ -17,7 +17,7 @@ impl EdDSASigner {
 
         Ok(Self(
             Ed25519KeyPair::from_pkcs8(encoding_key.as_bytes())
-                .map_err(|_| ErrorKind::InvalidEddsaKey)?,
+                .map_err(|_| ErrorKind::InvalidKeyFormat)?,
         ))
     }
 }

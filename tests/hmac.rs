@@ -244,7 +244,7 @@ fn decode_token_wrong_key_family() {
     let token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJiQGIuY29tIiwiY29tcGFueSI6IkFDTUUiLCJleHAiOjI1MzI1MjQ4OTF9.9r56oF7ZliOBlOAyiOFperTGxBtPykRQiWNFxhDCW98";
     let claims = decode::<Claims>(
         token,
-        &DecodingKey::from_rsa_der(b"secret"),
+        &DecodingKey::from_pem(include_bytes!("rsa/public_rsa_key_pkcs1.pem")).unwrap(),
         &Validation::new(Algorithm::HS256),
     );
     assert_eq!(claims.unwrap_err().into_kind(), ErrorKind::InvalidKeyFormat);
@@ -258,7 +258,11 @@ fn encode_wrong_alg_family() {
         company: "ACME".to_string(),
         exp: OffsetDateTime::now_utc().unix_timestamp() + 10000,
     };
-    let claims = encode(&Header::default(), &my_claims, &EncodingKey::from_rsa_der(b"secret"));
+    let claims = encode(
+        &Header::default(),
+        &my_claims,
+        &EncodingKey::from_pem(include_bytes!("rsa/private_rsa_key_pkcs1.pem")).unwrap(),
+    );
     assert_eq!(claims.unwrap_err().into_kind(), ErrorKind::InvalidAlgorithm);
 }
 

@@ -1,9 +1,5 @@
 use std::fmt::{Debug, Formatter};
 
-use base64::{
-    Engine,
-    engine::general_purpose::{STANDARD, URL_SAFE},
-};
 use serde::ser::Serialize;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -11,9 +7,8 @@ use crate::algorithms::AlgorithmFamily;
 use crate::crypto::CryptoProvider;
 use crate::errors::{ErrorKind, Result, new_error};
 use crate::header::Header;
-#[cfg(feature = "use_pem")]
-use crate::pem::decoder::PemEncodedKey;
-use crate::serialization::{b64_encode, b64_encode_part};
+use crate::parsing::asn1::{decode_pem, decode_pkcs8, pkcs1_to_pkcs8};
+use crate::serialization::{b64_decode_ct, b64_decode_urlsafe_ct, b64_encode, b64_encode_part};
 
 /// A key to encode a JWT with. Can be a secret, a PEM-encoded key or a DER-encoded key.
 /// This key can be re-used so make sure you only initialize it once if you can for better performance.
@@ -30,7 +25,7 @@ impl EncodingKey {
         self.family
     }
 
-    /// If you're using a HMAC secret that is not base64, use that.
+    /// Load an HMAC secret.
     pub fn from_secret(secret: &[u8]) -> Result<Self> {
         if secret.is_empty() {
             return Err(new_error(ErrorKind::InvalidKeyFormat));
@@ -38,84 +33,41 @@ impl EncodingKey {
         Ok(EncodingKey { family: AlgorithmFamily::Hmac, content: secret.to_vec() })
     }
 
-    /// If you have a base64 HMAC secret, use that.
+    /// Load an HMAC secret encoded as base64.
     pub fn from_base64_secret(secret: &str) -> Result<Self> {
-        let out = STANDARD.decode(secret)?;
+        let out = b64_decode_ct(secret)?;
         if out.is_empty() {
             return Err(new_error(ErrorKind::InvalidKeyFormat));
         }
         Ok(EncodingKey { family: AlgorithmFamily::Hmac, content: out })
     }
 
-    /// For loading websafe base64 HMAC secrets, ex: ACME EAB credentials.
+    /// Load an HMAC secret encoded as urlsafe unpadded base64.
     pub fn from_urlsafe_base64_secret(secret: &str) -> Result<Self> {
-        let out = URL_SAFE.decode(secret)?;
+        let out = b64_decode_urlsafe_ct(secret)?;
         if out.is_empty() {
             return Err(new_error(ErrorKind::InvalidKeyFormat));
         }
         Ok(EncodingKey { family: AlgorithmFamily::Hmac, content: out })
     }
 
-    /// If you are loading a RSA key from a .pem file.
-    /// This errors if the key is not a valid RSA key.
-    /// Only exists if the feature `use_pem` is enabled.
-    ///
-    /// # NOTE
-    ///
-    /// According to the [ring doc](https://docs.rs/ring/latest/ring/signature/struct.RsaKeyPair.html#method.from_pkcs8),
-    /// the key should be at least 2047 bits.
-    ///
-    #[cfg(feature = "use_pem")]
-    pub fn from_rsa_pem(key: &[u8]) -> Result<Self> {
-        let pem_key = PemEncodedKey::new(key)?;
-        let content = pem_key.as_rsa_key()?;
-        Ok(EncodingKey { family: AlgorithmFamily::Rsa, content: content.to_vec() })
+    /// Load a PKCS#1 encoded RSA private key. Prefer [`Self::from_pkcs8`].
+    pub fn from_pkcs1(der: impl AsRef<[u8]>) -> Result<Self> {
+        Ok(EncodingKey { family: AlgorithmFamily::Rsa, content: pkcs1_to_pkcs8(der.as_ref())? })
     }
 
-    /// If you are loading a ECDSA key from a .pem file
-    /// This errors if the key is not a valid private EC key
-    /// Only exists if the feature `use_pem` is enabled.
-    ///
-    /// # NOTE
-    ///
-    /// The key should be in PKCS#8 form.
-    ///
-    /// You can generate a key with the following:
-    ///
-    /// ```sh
-    /// openssl ecparam -genkey -noout -name prime256v1 \
-    ///     | openssl pkcs8 -topk8 -nocrypt -out ec-private.pem
-    /// ```
-    #[cfg(feature = "use_pem")]
-    pub fn from_ec_pem(key: &[u8]) -> Result<Self> {
-        let pem_key = PemEncodedKey::new(key)?;
-        let content = pem_key.as_ec_private_key()?;
-        Ok(EncodingKey { family: AlgorithmFamily::Ec, content: content.to_vec() })
+    /// Load a PKCS#8 encoded private key.
+    pub fn from_pkcs8(der: impl AsRef<[u8]>) -> Result<Self> {
+        let family = decode_pkcs8(der.as_ref())?;
+        Ok(EncodingKey { family, content: der.as_ref().to_vec() })
     }
 
-    /// If you are loading a EdDSA key from a .pem file
-    /// This errors if the key is not a valid private Ed key
-    /// Only exists if the feature `use_pem` is enabled.
-    #[cfg(feature = "use_pem")]
-    pub fn from_ed_pem(key: &[u8]) -> Result<Self> {
-        let pem_key = PemEncodedKey::new(key)?;
-        let content = pem_key.as_ed_private_key()?;
-        Ok(EncodingKey { family: AlgorithmFamily::Ed, content: content.to_vec() })
-    }
-
-    /// If you know what you're doing and have the DER-encoded key, for RSA only
-    pub fn from_rsa_der(der: &[u8]) -> Self {
-        EncodingKey { family: AlgorithmFamily::Rsa, content: der.to_vec() }
-    }
-
-    /// If you know what you're doing and have the DER-encoded key, for ECDSA
-    pub fn from_ec_der(der: &[u8]) -> Self {
-        EncodingKey { family: AlgorithmFamily::Ec, content: der.to_vec() }
-    }
-
-    /// If you know what you're doing and have the DER-encoded key, for EdDSA
-    pub fn from_ed_der(der: &[u8]) -> Self {
-        EncodingKey { family: AlgorithmFamily::Ed, content: der.to_vec() }
+    /// Load a PEM encoded private key.
+    ///
+    /// Supports `PRIVATE KEY` and `RSA PRIVATE KEY`.
+    pub fn from_pem(pem: impl AsRef<[u8]>) -> Result<Self> {
+        let (family, der) = decode_pem(pem.as_ref(), true)?;
+        Ok(EncodingKey { family, content: der })
     }
 
     /// Get the value of the key.
