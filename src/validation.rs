@@ -250,16 +250,35 @@ fn is_subset(reference: &HashSet<String>, given: &HashSet<BorrowedCowIfPossible<
 
 pub(crate) fn validate(claims: ClaimsForValidation, options: &Validation) -> Result<()> {
     for required_claim in &options.required_spec_claims {
-        let present = match required_claim.as_str() {
-            "exp" => matches!(claims.exp, TryParse::Parsed(_)),
-            "sub" => matches!(claims.sub, TryParse::Parsed(_)),
-            "iss" => matches!(claims.iss, TryParse::Parsed(_)),
-            "aud" => matches!(claims.aud, TryParse::Parsed(_)),
-            "nbf" => matches!(claims.nbf, TryParse::Parsed(_)),
+        let (missing, malformed) = match required_claim.as_str() {
+            "exp" => (
+                matches!(claims.exp, TryParse::NotPresent),
+                matches!(claims.exp, TryParse::FailedToParse),
+            ),
+            "sub" => (
+                matches!(claims.sub, TryParse::NotPresent),
+                matches!(claims.sub, TryParse::FailedToParse),
+            ),
+            "iss" => (
+                matches!(claims.iss, TryParse::NotPresent),
+                matches!(claims.iss, TryParse::FailedToParse),
+            ),
+            "aud" => (
+                matches!(claims.aud, TryParse::NotPresent),
+                matches!(claims.aud, TryParse::FailedToParse),
+            ),
+            "nbf" => (
+                matches!(claims.nbf, TryParse::NotPresent),
+                matches!(claims.nbf, TryParse::FailedToParse),
+            ),
             _ => continue,
         };
 
-        if !present {
+        // Present-but-malformed is not "missing"; surface InvalidClaimFormat.
+        if malformed {
+            return Err(new_error(ErrorKind::InvalidClaimFormat(required_claim.clone())));
+        }
+        if missing {
             return Err(new_error(ErrorKind::MissingRequiredClaim(required_claim.clone())));
         }
     }
@@ -495,7 +514,7 @@ mod tests {
                 let result = validate(deserialize_claims(&raw_claims), &options);
                 assert_eq!(
                     result.unwrap_err().kind(),
-                    &ErrorKind::MissingRequiredClaim("sub".to_owned())
+                    &ErrorKind::InvalidClaimFormat("sub".to_owned())
                 );
             }
         }
@@ -524,6 +543,16 @@ mod tests {
         let escaped: ClaimsForValidation<'_> =
             serde_json::from_str(r#"{"sub":"us\u0065r"}"#).unwrap();
         assert!(matches!(escaped.sub, TryParse::Parsed(Cow::Owned(ref value)) if value == "user"));
+    }
+
+    #[test]
+    #[wasm_bindgen_test]
+    fn required_malformed_exp_is_invalid_format_not_missing() {
+        let claims = json!({ "exp": "1796725769" });
+        let mut validation = Validation::new(Algorithm::HS256);
+        validation.set_required_spec_claims(&["exp"]);
+        let err = validate(deserialize_claims(&claims), &validation).unwrap_err();
+        assert_eq!(err.kind(), &ErrorKind::InvalidClaimFormat("exp".to_owned()));
     }
 
     #[test]
