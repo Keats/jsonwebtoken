@@ -64,7 +64,7 @@ The claims fields which can be validated. (see [validation](#validation))
 struct Claims {
     aud: String,         // Optional. Audience
     exp: usize,          // Required (validate_exp defaults to true in validation). Expiration time (as UTC timestamp)
-    iat: usize,          // Optional. Issued at (as UTC timestamp)
+    iat: usize,          // Optional. Issued at (as UTC timestamp). Not validated by this crate
     iss: String,         // Optional. Issuer
     nbf: usize,          // Optional. Not Before (as UTC timestamp)
     sub: String,         // Optional. Subject (whom token refers to)
@@ -198,7 +198,7 @@ not in the `Validation`, the token will be rejected.
 Validation is only made on present fields in the claims. It is possible to define the required claims, hence verifying that a JWT has a value for each of these claims before it is considered for validation. The required claims can be set in the `Validation` struct. The default option requires the `exp` claim to be present.
 
 Since validating time fields is always a bit tricky due to clock skew,
-you can add some leeway to the `iat`, `exp`, and `nbf` validation by setting the `leeway` field.
+you can add some leeway to the `exp` and `nbf` validation by setting the `leeway` field.
 
 Last but not least, you will need to set the algorithm(s) allowed for this token if you are not using `HS256`.
 
