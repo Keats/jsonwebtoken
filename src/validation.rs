@@ -359,7 +359,7 @@ where
 {
     struct NumericType(PhantomData<fn() -> TryParse<u64>>);
 
-    impl Visitor<'_> for NumericType {
+    impl<'de> Visitor<'de> for NumericType {
         type Value = TryParse<u64>;
 
         fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
@@ -382,6 +382,25 @@ where
             } else {
                 Err(serde::de::Error::custom("NumericType must be representable as a u64"))
             }
+        }
+
+        // Consume sequences and maps before reporting them as malformed: returning an
+        // error halfway through would leave serde_json inside the value and fail the
+        // whole claims object with a misleading comma/brace error.
+        fn visit_seq<A>(self, mut seq: A) -> std::result::Result<Self::Value, A::Error>
+        where
+            A: de::SeqAccess<'de>,
+        {
+            while seq.next_element::<de::IgnoredAny>()?.is_some() {}
+            Ok(TryParse::FailedToParse)
+        }
+
+        fn visit_map<A>(self, mut map: A) -> std::result::Result<Self::Value, A::Error>
+        where
+            A: de::MapAccess<'de>,
+        {
+            while map.next_entry::<de::IgnoredAny, de::IgnoredAny>()?.is_some() {}
+            Ok(TryParse::FailedToParse)
         }
     }
 
@@ -1029,5 +1048,61 @@ mod tests {
             println!("{:#?}", e);
             e.into_kind() == ErrorKind::InvalidClaimFormat("sub".to_string())
         }));
+    }
+
+    #[test]
+    #[wasm_bindgen_test]
+    fn structured_exp_and_nbf_are_malformed_claims() {
+        let exp = get_current_timestamp() + 10000;
+        let structured = [json!({"a": 1}), json!([exp]), json!({}), json!([])];
+
+        fn claims_from_slice(raw: &[u8]) -> Result<ClaimsForValidation<'_>, Error> {
+            serde_json::from_slice(raw).map_err(Error::from)
+        }
+
+        for value in &structured {
+            // Parse the raw JSON bytes like `decode` does, not through a `Value`
+            let raw = serde_json::to_vec(&json!({"exp": value, "sub": "user"})).unwrap();
+            let claims = claims_from_slice(&raw).unwrap();
+            assert!(matches!(claims.exp, TryParse::FailedToParse));
+            assert!(matches!(claims.sub, TryParse::Parsed(ref sub) if sub == "user"));
+
+            let mut options = Validation::new(Algorithm::HS256);
+            options.required_spec_claims = HashSet::new();
+            assert_eq!(
+                validate(claims_from_slice(&raw).unwrap(), &options).unwrap_err().kind(),
+                &ErrorKind::InvalidClaimFormat("exp".to_owned())
+            );
+            options.validate_exp = false;
+            assert!(validate(claims_from_slice(&raw).unwrap(), &options).is_ok());
+
+            let raw =
+                serde_json::to_vec(&json!({"exp": exp, "nbf": value, "sub": "user"})).unwrap();
+            let claims = claims_from_slice(&raw).unwrap();
+            assert!(matches!(claims.nbf, TryParse::FailedToParse));
+            assert!(matches!(claims.sub, TryParse::Parsed(ref sub) if sub == "user"));
+
+            let mut options = Validation::new(Algorithm::HS256);
+            assert!(validate(claims_from_slice(&raw).unwrap(), &options).is_ok());
+            options.validate_nbf = true;
+            assert_eq!(
+                validate(claims_from_slice(&raw).unwrap(), &options).unwrap_err().kind(),
+                &ErrorKind::InvalidClaimFormat("nbf".to_owned())
+            );
+        }
+
+        // A token with a structured `exp` still decodes when `exp` is not validated
+        let token = encode(
+            &Header::new(Algorithm::HS256),
+            &json!({"exp": {"a": 1}, "sub": "user"}),
+            &EncodingKey::from_secret(b"12345").unwrap(),
+        )
+        .unwrap();
+        let mut options = Validation::new(Algorithm::HS256);
+        options.required_spec_claims = HashSet::new();
+        options.validate_exp = false;
+        let data = decode::<Value>(&token, &DecodingKey::from_secret(b"12345").unwrap(), &options)
+            .unwrap();
+        assert_eq!(data.claims["exp"], json!({"a": 1}));
     }
 }
