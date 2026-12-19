@@ -3,12 +3,14 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use wasm_bindgen_test::wasm_bindgen_test;
 
+#[cfg(any(feature = "rust_crypto", feature = "use_pem"))]
+use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey,
     crypto::{sign, verify},
 };
 #[cfg(feature = "use_pem")]
-use jsonwebtoken::{Header, Validation, decode, encode, errors::ErrorKind};
+use jsonwebtoken::{Header, Validation, decode, encode};
 
 #[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct Claims {
@@ -195,4 +197,13 @@ fn ed_jwk_from_ed448_key() {
         EncodingKey::from_ed_pem(privkey_pem).unwrap_err().into_kind(),
         ErrorKind::InvalidKeyFormat
     );
+}
+
+#[cfg(feature = "rust_crypto")]
+#[test]
+fn rejects_invalid_ed25519_public_key_lengths() {
+    for key in [vec![0; 31], vec![0; 33]] {
+        let result = verify("", b"", &DecodingKey::from_ed_der(&key), Algorithm::EdDSA);
+        assert_eq!(result.unwrap_err().into_kind(), ErrorKind::InvalidEddsaKey);
+    }
 }

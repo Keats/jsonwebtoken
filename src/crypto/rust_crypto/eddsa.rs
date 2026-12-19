@@ -43,10 +43,14 @@ impl EdDSAVerifier {
             return Err(new_error(ErrorKind::InvalidKeyFormat));
         }
 
+        let key = decoding_key.try_get_as_bytes()?;
+        if key.len() != 32 {
+            return Err(new_error(ErrorKind::InvalidEddsaKey));
+        }
+
         Ok(Self(
             VerifyingKey::from_bytes(
-                <&[u8; 32]>::try_from(&decoding_key.try_get_as_bytes()?[..32])
-                    .map_err(|_| ErrorKind::InvalidEddsaKey)?,
+                <&[u8; 32]>::try_from(key).map_err(|_| ErrorKind::InvalidEddsaKey)?,
             )
             .map_err(|_| ErrorKind::InvalidEddsaKey)?,
         ))
