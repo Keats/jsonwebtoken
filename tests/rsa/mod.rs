@@ -4,11 +4,10 @@ use time::OffsetDateTime;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 use jsonwebtoken::{
-    Algorithm, DecodingKey, EncodingKey,
+    Algorithm, DecodingKey, EncodingKey, Header, Validation,
     crypto::{sign, verify},
+    decode, encode, get_current_timestamp,
 };
-#[cfg(feature = "use_pem")]
-use jsonwebtoken::{Header, Validation, decode, encode};
 
 const RSA_ALGORITHMS: &[Algorithm] = &[
     Algorithm::RS256,
@@ -259,4 +258,106 @@ fn rsa_jwk_from_key() {
         "e": "AQAB",
         "alg": "RS256",
     })).unwrap());
+}
+
+// https://github.com/Keats/jsonwebtoken/issues/424
+#[test]
+#[wasm_bindgen_test]
+fn rsa_leading_zero_components() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use jsonwebtoken::jwk::Jwk;
+    use serde_json::json;
+
+    let privkey_der = include_bytes!("private_rsa_key.der");
+    let encoding_key = EncodingKey::from_rsa_der(privkey_der);
+    let my_claims = Claims {
+        sub: "b@b.com".to_string(),
+        company: "ACME".to_string(),
+        exp: get_current_timestamp() as i64 + 10000,
+    };
+
+    let canonical_n = "yRE6rHuNR0QbHO3H3Kt2pOKGVhQqGZXInOduQNxXzuKlvQTLUTv4l4sggh5_CYYi_cvI-SXVT9kPWSKXxJXBXd_4LkvcPuUakBoAkfh-eiFVMh2VrUyWyj3MFl0HTVF9KwRXLAcwkREiS3npThHRyIxuy0ZMeZfxVL5arMhw1SRELB8HoGfG_AtH89BIE9jDBHZ9dLelK9a184zAf8LwoPLxvJb3Il5nncqPcSfKDDodMFBIMc4lQzDKL5gvmiXLXB1AGLm8KBjfE8s3L5xqi-yUod-j8MtvIj812dkS4QMiRVN_by2h3ZY8LYVGrqZXZTcgn2ujn8uKjXLZVD5TdQ";
+    let canonical_e = "AQAB";
+
+    let n_bytes = URL_SAFE_NO_PAD.decode(canonical_n).unwrap();
+    let e_bytes = URL_SAFE_NO_PAD.decode(canonical_e).unwrap();
+
+    let mut n_one_zero = vec![0u8];
+    n_one_zero.extend_from_slice(&n_bytes);
+    let mut e_one_zero = vec![0u8];
+    e_one_zero.extend_from_slice(&e_bytes);
+
+    let mut n_two_zeros = vec![0u8, 0u8];
+    n_two_zeros.extend_from_slice(&n_bytes);
+    let mut e_two_zeros = vec![0u8, 0u8];
+    e_two_zeros.extend_from_slice(&e_bytes);
+
+    let jwk_leading_zero: Jwk = serde_json::from_value(json!({
+        "kty": "RSA",
+        "n": URL_SAFE_NO_PAD.encode(&n_one_zero),
+        "e": URL_SAFE_NO_PAD.encode(&e_one_zero),
+        "kid": "rsa01",
+        "alg": "RS256",
+        "use": "sig"
+    }))
+    .unwrap();
+
+    let keys = [
+        DecodingKey::from_jwk(&jwk_leading_zero).unwrap(),
+        DecodingKey::from_rsa_components(
+            &URL_SAFE_NO_PAD.encode(&n_two_zeros),
+            &URL_SAFE_NO_PAD.encode(&e_two_zeros),
+        )
+        .unwrap(),
+        DecodingKey::from_rsa_raw_components(&n_one_zero, &e_one_zero),
+    ];
+
+    for &alg in RSA_ALGORITHMS {
+        let token = encode(&Header::new(alg), &my_claims, &encoding_key).unwrap();
+        for key in &keys {
+            let decoded = decode::<Claims>(&token, key, &Validation::new(alg)).unwrap();
+            assert_eq!(decoded.claims, my_claims);
+        }
+    }
+
+    let expected_jwk: Jwk = serde_json::from_value(json!({
+        "kty": "RSA",
+        "n": canonical_n,
+        "e": canonical_e,
+        "alg": "RS256",
+    }))
+    .unwrap();
+
+    for key in &keys {
+        assert_eq!(Jwk::from_decoding_key(key, Some(Algorithm::RS256)).unwrap(), expected_jwk);
+    }
+}
+
+#[test]
+#[wasm_bindgen_test]
+fn rsa_all_zero_and_empty_components_rejected() {
+    use jsonwebtoken::errors::ErrorKind;
+
+    let privkey_der = include_bytes!("private_rsa_key.der");
+    let encoding_key = EncodingKey::from_rsa_der(privkey_der);
+    let my_claims = Claims {
+        sub: "b@b.com".to_string(),
+        company: "ACME".to_string(),
+        exp: get_current_timestamp() as i64 + 10000,
+    };
+    let token = encode(&Header::new(Algorithm::RS256), &my_claims, &encoding_key).unwrap();
+
+    let invalid_keys = [
+        DecodingKey::from_rsa_raw_components(&[], &[]),
+        DecodingKey::from_rsa_raw_components(&[0], &[1, 0, 1]),
+        DecodingKey::from_rsa_raw_components(&[0; 256], &[1, 0, 1]),
+        DecodingKey::from_rsa_raw_components(&[1; 256], &[0]),
+        DecodingKey::from_rsa_components("AA", "AQAB").unwrap(),
+        DecodingKey::from_rsa_components("", "").unwrap(),
+    ];
+
+    for key in &invalid_keys {
+        let err = decode::<Claims>(&token, key, &Validation::new(Algorithm::RS256)).unwrap_err();
+        assert_eq!(err.into_kind(), ErrorKind::InvalidSignature);
+    }
 }
