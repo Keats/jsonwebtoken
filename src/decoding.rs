@@ -127,17 +127,17 @@ impl DecodingKey {
     pub fn from_rsa_components(modulus: &str, exponent: &str) -> Result<Self> {
         let n = b64_decode(modulus)?;
         let e = b64_decode(exponent)?;
-        Ok(DecodingKey {
-            family: AlgorithmFamily::Rsa,
-            kind: DecodingKeyKind::RsaModulusExponent { n, e },
-        })
+        Ok(Self::from_rsa_raw_components(&n, &e))
     }
 
     /// If you have (n, e) RSA public key components already decoded, use this.
     pub fn from_rsa_raw_components(modulus: &[u8], exponent: &[u8]) -> Self {
         DecodingKey {
             family: AlgorithmFamily::Rsa,
-            kind: DecodingKeyKind::RsaModulusExponent { n: modulus.to_vec(), e: exponent.to_vec() },
+            kind: DecodingKeyKind::RsaModulusExponent {
+                n: strip_leading_zeros(modulus).to_vec(),
+                e: strip_leading_zeros(exponent).to_vec(),
+            },
         }
     }
 
@@ -248,6 +248,11 @@ impl DecodingKey {
             DecodingKeyKind::RsaModulusExponent { .. } => Err(ErrorKind::InvalidKeyFormat.into()),
         }
     }
+}
+
+fn strip_leading_zeros(bytes: &[u8]) -> &[u8] {
+    let first_nonzero = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len());
+    &bytes[first_nonzero..]
 }
 
 impl TryFrom<&Jwk> for DecodingKey {
