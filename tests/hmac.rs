@@ -21,6 +21,18 @@ pub struct Claims {
 
 #[test]
 #[wasm_bindgen_test]
+fn decoding_key_as_ref() {
+    fn borrow_key(key: &impl AsRef<DecodingKey>) -> &DecodingKey {
+        key.as_ref()
+    }
+
+    let key = DecodingKey::from_secret(b"test").unwrap();
+    assert!(std::ptr::eq(borrow_key(&key), &key));
+    assert!(std::ptr::eq(borrow_key(&&key), &key));
+}
+
+#[test]
+#[wasm_bindgen_test]
 fn sign_hs256() {
     let result =
         sign(b"hello world", &EncodingKey::from_secret(b"secret").unwrap(), Algorithm::HS256)

@@ -80,6 +80,12 @@ pub struct DecodingKey {
     kind: DecodingKeyKind,
 }
 
+impl AsRef<DecodingKey> for DecodingKey {
+    fn as_ref(&self) -> &DecodingKey {
+        self
+    }
+}
+
 impl DecodingKey {
     /// The algorithm family this key is for.
     pub fn family(&self) -> AlgorithmFamily {
