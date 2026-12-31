@@ -8,7 +8,7 @@ use serde::ser::Serialize;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::algorithms::AlgorithmFamily;
-use crate::crypto::CryptoProvider;
+use crate::crypto::{CryptoProvider, JwtSigner};
 use crate::errors::{ErrorKind, Result, new_error};
 use crate::header::Header;
 #[cfg(feature = "use_pem")]
@@ -164,7 +164,22 @@ pub fn encode<T: Serialize>(header: &Header, claims: &T, key: &EncodingKey) -> R
 
     let signing_provider = (CryptoProvider::get_default().signer_factory)(&header.alg, key)?;
 
-    if signing_provider.algorithm() != header.alg {
+    encode_with_signer(header, claims, signing_provider.as_ref())
+}
+
+/// Encode the header and claims given and sign the payload using the signer given,
+/// instead of one built by the `CryptoProvider` from an `EncodingKey`.
+///
+/// The algorithm of the signer needs to be the one from the header.
+///
+/// DANGER: The signature is used as returned by the signer, which needs to be in the
+/// format JWS expects for the algorithm
+pub fn encode_with_signer<T: Serialize>(
+    header: &Header,
+    claims: &T,
+    signer: &dyn JwtSigner,
+) -> Result<String> {
+    if signer.algorithm() != header.alg {
         return Err(new_error(ErrorKind::InvalidAlgorithm));
     }
 
@@ -172,7 +187,7 @@ pub fn encode<T: Serialize>(header: &Header, claims: &T, key: &EncodingKey) -> R
     let encoded_claims = b64_encode_part(claims)?;
     let message = [encoded_header, encoded_claims].join(".");
 
-    let signature = b64_encode(signing_provider.try_sign(message.as_bytes())?);
+    let signature = b64_encode(signer.try_sign(message.as_bytes())?);
 
     Ok([message, signature].join("."))
 }

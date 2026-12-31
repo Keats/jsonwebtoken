@@ -1,6 +1,12 @@
+use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
 use jsonwebtoken::{
-    Algorithm, TokenData,
-    dangerous::{insecure_decode, insecure_decode_claims},
+    Algorithm, Header, TokenData, Validation,
+    crypto::{JwtSigner, JwtVerifier},
+    dangerous::{
+        decode_with_verifier, encode_with_signer, insecure_decode, insecure_decode_claims,
+    },
+    errors::ErrorKind,
+    signature::{Error, Signer, Verifier},
 };
 use wasm_bindgen_test::wasm_bindgen_test;
 
@@ -72,4 +78,115 @@ fn dangerous_insecure_decode_claims() {
     assert!(claims.aud.is_empty());
     assert_eq!(claims.iat, 1300819379);
     assert_eq!(claims.exp, 1300819380);
+}
+
+struct CustomSigner(SigningKey, Algorithm);
+
+impl Signer<Vec<u8>> for CustomSigner {
+    fn try_sign(&self, msg: &[u8]) -> Result<Vec<u8>, Error> {
+        Ok(self.0.sign(msg).to_bytes().to_vec())
+    }
+}
+
+impl JwtSigner for CustomSigner {
+    fn algorithm(&self) -> Algorithm {
+        self.1
+    }
+}
+
+struct CustomVerifier(VerifyingKey, Algorithm);
+
+impl Verifier<Vec<u8>> for CustomVerifier {
+    fn verify(&self, msg: &[u8], signature: &Vec<u8>) -> Result<(), Error> {
+        self.0.verify(msg, &Signature::from_slice(signature)?)
+    }
+}
+
+impl JwtVerifier for CustomVerifier {
+    fn algorithm(&self) -> Algorithm {
+        self.1
+    }
+}
+
+fn custom_claims() -> Claims {
+    Claims {
+        sub: "test".to_string(),
+        aud: vec!["jsonwebtokentest".to_string()],
+        iat: 1300819379,
+        exp: 32503680000,
+    }
+}
+
+#[test]
+#[wasm_bindgen_test]
+fn dangerous_encode_with_signer_decode_with_verifier() {
+    let signing_key = SigningKey::from_bytes(&[1; 32]);
+    let signer = CustomSigner(signing_key.clone(), Algorithm::EdDSA);
+    let verifier = CustomVerifier(signing_key.verifying_key(), Algorithm::EdDSA);
+    let my_claims = custom_claims();
+    let mut validation = Validation::new(Algorithm::EdDSA);
+    validation.set_audience(&["jsonwebtokentest"]);
+
+    let token = encode_with_signer(&Header::new(Algorithm::EdDSA), &my_claims, &signer).unwrap();
+    let token_data = decode_with_verifier::<Claims>(&token, &verifier, &validation).unwrap();
+
+    assert_eq!(my_claims, token_data.claims);
+    assert_eq!(Algorithm::EdDSA, token_data.header.alg);
+}
+
+#[test]
+#[wasm_bindgen_test]
+fn dangerous_encode_with_signer_wrong_algorithm() {
+    let signer = CustomSigner(SigningKey::from_bytes(&[1; 32]), Algorithm::EdDSA);
+
+    let err =
+        encode_with_signer(&Header::new(Algorithm::ES256), &custom_claims(), &signer).unwrap_err();
+
+    assert_eq!(err.kind(), &ErrorKind::InvalidAlgorithm);
+}
+
+#[test]
+#[wasm_bindgen_test]
+fn dangerous_decode_with_verifier_wrong_algorithm() {
+    let signing_key = SigningKey::from_bytes(&[1; 32]);
+    let signer = CustomSigner(signing_key.clone(), Algorithm::ES256);
+    let verifier = CustomVerifier(signing_key.verifying_key(), Algorithm::ES384);
+    let mut validation = Validation::new(Algorithm::ES256);
+    validation.algorithms.push(Algorithm::ES384);
+
+    let token =
+        encode_with_signer(&Header::new(Algorithm::ES256), &custom_claims(), &signer).unwrap();
+    let err = decode_with_verifier::<Claims>(&token, &verifier, &validation).unwrap_err();
+
+    assert_eq!(err.kind(), &ErrorKind::InvalidAlgorithm);
+}
+
+#[test]
+#[wasm_bindgen_test]
+fn dangerous_decode_with_verifier_algorithm_not_in_validation() {
+    let signing_key = SigningKey::from_bytes(&[1; 32]);
+    let signer = CustomSigner(signing_key.clone(), Algorithm::EdDSA);
+    let verifier = CustomVerifier(signing_key.verifying_key(), Algorithm::EdDSA);
+
+    let token =
+        encode_with_signer(&Header::new(Algorithm::EdDSA), &custom_claims(), &signer).unwrap();
+    let err = decode_with_verifier::<Claims>(&token, &verifier, &Validation::new(Algorithm::HS256))
+        .unwrap_err();
+
+    assert_eq!(err.kind(), &ErrorKind::InvalidAlgorithm);
+}
+
+#[test]
+#[wasm_bindgen_test]
+fn dangerous_decode_with_verifier_invalid_signature() {
+    let signer = CustomSigner(SigningKey::from_bytes(&[1; 32]), Algorithm::EdDSA);
+    let verifier =
+        CustomVerifier(SigningKey::from_bytes(&[2; 32]).verifying_key(), Algorithm::EdDSA);
+
+    let token =
+        encode_with_signer(&Header::new(Algorithm::EdDSA), &custom_claims(), &signer).unwrap();
+    let err = decode_with_verifier::<Claims>(&token, &verifier, &Validation::new(Algorithm::EdDSA))
+        .unwrap_err();
+
+    assert_eq!(err.kind(), &ErrorKind::InvalidSignature);
 }
