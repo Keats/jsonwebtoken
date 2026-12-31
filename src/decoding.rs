@@ -292,7 +292,37 @@ pub fn decode<T: DeserializeOwned>(
 
     let verifying_provider = (CryptoProvider::get_default().verifier_factory)(&header.alg, key)?;
 
-    verify_signature_body(message, signature, &header, validation, verifying_provider)?;
+    verify_signature_body(message, signature, &header, validation, verifying_provider.as_ref())?;
+
+    let decoded_claims = DecodedJwtPartClaims::from_jwt_part_claims(payload)?;
+    let claims = decoded_claims.deserialize()?;
+    validate(decoded_claims.deserialize()?, validation)?;
+
+    Ok(TokenData { header, claims })
+}
+
+/// Decode and validate a JWT using the verifier given, instead of one built by the
+/// `CryptoProvider` from a `DecodingKey`.
+///
+/// The algorithm of the verifier needs to be the one from the header of the token.
+/// If the token or its signature is invalid or the claims fail validation, it will return an error.
+///
+/// DANGER: The key of the verifier is not checked in any way
+pub fn decode_with_verifier<T: DeserializeOwned>(
+    token: impl AsRef<[u8]>,
+    verifier: &dyn JwtVerifier,
+    validation: &Validation,
+) -> Result<TokenData<T>> {
+    let token = token.as_ref();
+    let (signature, message) = expect_two!(token.rsplitn(2, |b| *b == b'.'));
+    let (payload, header) = expect_two!(message.rsplitn(2, |b| *b == b'.'));
+    let header = Header::from_encoded(header)?;
+
+    if verifier.algorithm() != header.alg {
+        return Err(new_error(ErrorKind::InvalidAlgorithm));
+    }
+
+    verify_signature_body(message, signature, &header, validation, verifier)?;
 
     let decoded_claims = DecodedJwtPartClaims::from_jwt_part_claims(payload)?;
     let claims = decoded_claims.deserialize()?;
@@ -352,7 +382,7 @@ pub(crate) fn verify_signature_body(
     signature: &[u8],
     header: &Header,
     validation: &Validation,
-    verifying_provider: Box<dyn JwtVerifier>,
+    verifying_provider: &dyn JwtVerifier,
 ) -> Result<()> {
     if validation.algorithms.is_empty() {
         return Err(new_error(ErrorKind::MissingAlgorithm));

@@ -73,7 +73,7 @@ pub fn decode<T: DeserializeOwned>(
         jws.signature.as_bytes(),
         &header,
         validation,
-        verifying_provider,
+        verifying_provider.as_ref(),
     )?;
 
     let decoded_claims = DecodedJwtPartClaims::from_jwt_part_claims(&jws.payload)?;

@@ -12,9 +12,10 @@ pub use header::{Extras, Header};
 pub use signature;
 pub use validation::{Validation, get_current_timestamp};
 
-/// Dangerous decoding functions that should be audited and used with extreme care.
+/// Dangerous functions that should be audited and used with extreme care.
 pub mod dangerous {
-    pub use super::decoding::{insecure_decode, insecure_decode_claims};
+    pub use super::decoding::{decode_with_verifier, insecure_decode, insecure_decode_claims};
+    pub use super::encoding::encode_with_signer;
 }
 
 mod algorithms;
